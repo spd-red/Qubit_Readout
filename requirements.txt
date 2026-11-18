@@ -1,0 +1,23 @@
+# Python 3.13 — versions verified to run all *_Run.py scripts and *_Plots.ipynb notebooks (2026-11-18)
+
+# --- Numerics ---
+numpy==2.2.6
+scipy==1.16.3
+sympy==1.14.0          # SpinQ_QD_Displacement
+threadpoolctl==3.6.0   # BLAS thread control in *_Lib.py
+
+# --- Data & plotting ---
+pandas==3.0.0
+matplotlib==3.10.8
+seaborn==0.13.2
+cmasher==1.9.2         # colormaps for the charge-qubit heatmaps
+
+# --- Jupyter ---
+ipykernel==7.1.0
+nbconvert==7.16.6      # headless runs: jupyter nbconvert --execute
+
+# --- Optional: schematic panels in SpinQ_Plots ---
+# PDF schematics are rasterised with PyMuPDF if installed, else with the system tool `pdftoppm` (poppler-utils).
+# pymupdf
+# SVG schematics need CairoSVG (not used by the current figures).
+# CairoSVG==2.9.1

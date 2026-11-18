@@ -1,0 +1,23 @@
+# --- Archive folders: kept on local disk, never pushed (old/redundant files) ---
+[Dd]ump/
+[Dd]ump_*/
+
+# --- Data & figures: kept on local disk, not in git (only Codes/ is versioned) ---
+Data_*/
+
+# --- Python / Jupyter clutter ---
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# --- Run logs & editor/tool files ---
+nohup.out
+*.log
+.sixth/
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
