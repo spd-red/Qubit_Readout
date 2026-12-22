@@ -3,7 +3,7 @@
 # --- Numerics ---
 numpy==2.2.6
 scipy==1.16.3
-sympy==1.14.0          # SpinQ_QD_Displacement
+sympy==1.14.0          # SpinQ_QD_Shifts_Kappa_MagFields
 threadpoolctl==3.6.0   # BLAS thread control in *_Lib.py
 
 # --- Data & plotting ---

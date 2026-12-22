@@ -27,12 +27,7 @@ into ../Data_SpinQ) and are named
   SpinQ_Leakage_B{Bext}_t{t}_eps{eps}_esd{0|1}_sigmaCH{sigma_CH}_N{n}_seed{seed}_state{gs|ex}.dat
 
 @author: Sudipto Das
-History: 2026.02.24 adapted from the charge-qubit code (superoperator + BLAS parallelisation)
-         2026.02.28 micromagnet field gradients in Hsp & Hint
-         2026.03.18 electrostatic shift along x, Bext along y, qubit in x-y plane
-         2026.04.10 singlet-triplet basis for leakage modelling
-         2026.10.13 Infidelity and QND infidelity with detector-amplifier noise sigma_DA (v07)
-         2026.11.18 renamed to SpinQ_Lib.py; explicit esd/sigma_CH/seed arguments, unified file names
+
 """
 
 import math
@@ -55,13 +50,14 @@ mu = 57.88  # Bohr magneton (ueV / T)
 
 U_CHARGING = 1000  # on-site charging energy (ueV)
 
-# Calibrated dot fields at Bext = 0.2 T (mT)
-BL_CALIB = np.array([27.169, 0.0, 337.494])
-BR_CALIB = np.array([0.0, 0.0, 344.625])
+# Calibrated dot fields at Bext ~ 0.2 T (mT)
+BL_CALIB = np.array([18.112, 0.0, 224.996])
+BR_CALIB = np.array([0.0, 0.0, 229.75])
 
 # Field change from electrostatic displacement of the dots (mT)
-DBL_ESD = np.array([0.135, 0.009, -0.048])
-DBR_ESD = np.array([0.404, -0.028, -0.068])
+KAPPA = 1 / 42.7  # scaling factor for ESD field change
+DBL_ESD = np.array([0.135, 0.009, -0.048]) * KAPPA
+DBR_ESD = np.array([0.404, -0.028, -0.068]) * KAPPA
 
 GAMMA = 5.0  # base meter coupling strength
 DEL_GAMMA = 0.5  # system-meter interaction strength
@@ -213,7 +209,7 @@ def Hsys(Bext=0.0, t=0.0, eps=1050):
     Parameters
     ----------
     Bext : float  external field (T). NOTE: currently only a label — the dot
-                  fields are the fixed calibration at Bext = 0.2 T.
+                  fields are the fixed calibration at Bext ~ 0.2 T.
     t    : float  interdot tunnelling (ueV)
     eps  : float  detuning (ueV, default 1050)
     """
@@ -308,7 +304,15 @@ _DIAG_IDX = [0, 7, 14, 21, 28, 35]
 # Infidelity
 # ============================================================
 def SpinQubitInfidelity(
-    Bext=0.0, t=0.0, eps=1050, sigma_DA=0.0, sigma_CH=0.0, n=100, seed=0, esd=False, n_cores=10
+    Bext=0.0,
+    t=0.0,
+    eps=1050,
+    sigma_DA=0.0,
+    sigma_CH=0.0,
+    n=100,
+    seed=0,
+    esd=False,
+    n_cores=10,
 ):
     """
     Readout infidelity 1 - F as a function of integration time.
@@ -373,12 +377,16 @@ def SpinQubitInfidelity(
 
                         if state == 0:
                             # correct: k_meas <= i/2
-                            correct_weights = ndtr((threshold * i - k_vals) / (sigma_DA * np.sqrt(i)))
+                            correct_weights = ndtr(
+                                (threshold * i - k_vals) / (sigma_DA * np.sqrt(i))
+                            )
                             rho_trace[seq_data] = np.dot(traces, correct_weights)
                             tau_seq_loc[seq_data] = N_TO_TIME * i
                         else:
                             # correct: k_meas >= i/2
-                            correct_weights = ndtr((k_vals - threshold * i) / (sigma_DA * np.sqrt(i)))
+                            correct_weights = ndtr(
+                                (k_vals - threshold * i) / (sigma_DA * np.sqrt(i))
+                            )
                             rho_trace[seq_data] = np.dot(traces, correct_weights)
 
                     else:
@@ -398,7 +406,9 @@ def SpinQubitInfidelity(
 
     # Threads (not processes): numpy/BLAS releases the GIL and the
     # superoperators are shared read-only without pickling.
-    print(f"Computing Infidelity: Launching 2 state-threads, each with {max(1, n_cores // 2)} BLAS cores")
+    print(
+        f"Computing Infidelity: Launching 2 state-threads, each with {max(1, n_cores // 2)} BLAS cores"
+    )
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = [f.result() for f in [executor.submit(run_state, s) for s in [0, 1]]]
@@ -412,7 +422,10 @@ def SpinQubitInfidelity(
 
     # Infidelity: 1 - F,  F = (F_state0 + F_state1) / 2
     infidelity = np.array(
-        [[tau_seq[tt], 1 - 0.5 * (rho_trace_L[tt] + rho_trace_R[tt])] for tt in range(out_len)]
+        [
+            [tau_seq[tt], 1 - 0.5 * (rho_trace_L[tt] + rho_trace_R[tt])]
+            for tt in range(out_len)
+        ]
     )
 
     save_name = _out_name("Infidelity", Bext, t, eps, esd, sigma_DA, sigma_CH, n, seed)
@@ -425,7 +438,15 @@ def SpinQubitInfidelity(
 # QND Infidelity
 # ============================================================
 def SpinQubitQNDInfidelity(
-    Bext=0.0, t=0.0, eps=1050, sigma_DA=0.0, sigma_CH=0.0, n=100, seed=0, esd=False, n_cores=10
+    Bext=0.0,
+    t=0.0,
+    eps=1050,
+    sigma_DA=0.0,
+    sigma_CH=0.0,
+    n=100,
+    seed=0,
+    esd=False,
+    n_cores=10,
 ):
     """
     State-resolved QND infidelity with detector-amplifier noise.
@@ -510,7 +531,9 @@ def SpinQubitQNDInfidelity(
 
         return state, rho_trace, tau_seq_loc
 
-    print(f"Computing QND Infidelity: Launching 2 state-threads, each with {max(1, n_cores // 2)} BLAS cores")
+    print(
+        f"Computing QND Infidelity: Launching 2 state-threads, each with {max(1, n_cores // 2)} BLAS cores"
+    )
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = [f.result() for f in [executor.submit(run_state, s) for s in [0, 1]]]
@@ -524,12 +547,18 @@ def SpinQubitQNDInfidelity(
 
     qnd_infidelity = np.array(
         [
-            [tau_seq[tt], 1.0 - rho_trace_R[tt], 1.0 - rho_trace_L[tt]]  # S(0,2) | down-down
+            [
+                tau_seq[tt],
+                1.0 - rho_trace_R[tt],
+                1.0 - rho_trace_L[tt],
+            ]  # S(0,2) | down-down
             for tt in range(out_len)
         ]
     )
 
-    save_name = _out_name("QNDInfidelity", Bext, t, eps, esd, sigma_DA, sigma_CH, n, seed)
+    save_name = _out_name(
+        "QNDInfidelity", Bext, t, eps, esd, sigma_DA, sigma_CH, n, seed
+    )
     np.savetxt(save_name + ".dat", qnd_infidelity)
 
     return qnd_infidelity
@@ -539,7 +568,15 @@ def SpinQubitQNDInfidelity(
 # Leakage
 # ============================================================
 def SpinQubitLeakage(
-    Bext=0.0, t=0.0, eps=1050, sigma_CH=0.0, n=1000, init_state="ex", seed=0, esd=False, n_cores=10
+    Bext=0.0,
+    t=0.0,
+    eps=1050,
+    sigma_CH=0.0,
+    n=1000,
+    init_state="ex",
+    seed=0,
+    esd=False,
+    n_cores=10,
 ):
     """
     Leakage out of the qubit subspace {gs, ex} during continuous QPC measurement.

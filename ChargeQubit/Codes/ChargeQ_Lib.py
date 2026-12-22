@@ -2,6 +2,13 @@
 """
 ChargeQ_Lib.py — Charge-qubit readout through a QPC (function library)
 
+A double-quantum-dot charge qubit is read out by a quantum point contact
+(QPC) treated as a sequence of single-electron measurements (repeated quantum
+measurement, QMQ). After N attempted QPC electrons the outcome is the
+transmission ratio k = N_t / N.
+
+Energies (t, eps, gamma, sigma_CH) are in ueV; times are in us.
+
 Contents
 --------
   Hsys                   2x2 double-quantum-dot (system) Hamiltonian
@@ -12,8 +19,13 @@ Contents
 
 Noise models
 ------------
-  sigma_DA : detector + amplifier noise (Gaussian, in transmission-ratio units)
-  sigma_CH : charge-fluctuator noise; shifts the meter coupling gamma -> gamma + xi
+  sigma_DA : detector + amplifier noise, Gaussian and dimensionless. It is
+             a std per attempted QPC electron, on the same scale as the QPC
+             shot noise sqrt(p(1-p)) ~ 0.5: after N electrons it adds noise of
+             std sigma_DA * sqrt(N) to N_t, i.e. sigma_DA / sqrt(N) to k.
+  sigma_CH : charge-fluctuator (quasi-static) noise; one realisation per seed
+             shifts the meter coupling gamma -> gamma + xi. Average over seeds
+             to get the ensemble result.
 
 Output files are written to the current working directory (ChargeQ_Run.py
 changes into ../Data_ChargeQ) and are named
@@ -21,10 +33,7 @@ changes into ../Data_ChargeQ) and are named
   ChargeQ_<Metric>_t{t}_eps{eps}_sigmaDA{sigma_DA}_sigmaCH{sigma_CH}_N{n}_seed{seed}[_state{s}].dat
 
 @author: Sudipto Das
-History: 2026.02.15 first version
-         2026.02.23 infidelity: superoperator + BLAS parallelisation
-         2026.09.28 detector/amplifier noise sigma_DA (v05)
-         2026.11.18 renamed to ChargeQ_Lib.py; explicit sigma_CH/seed arguments
+
 """
 
 import math
@@ -145,8 +154,8 @@ def ChargeQubitProbaDens(t=0.0, eps=10, sigma_DA=0.0, sigma_CH=0.0, n=1000, seed
     ----------
     t        : float  interdot tunnelling
     eps      : float  energy detuning
-    sigma_DA : float  detector + amplifier noise std in units of k = Nt/N
-                      (0 -> noiseless QMQ; 0.01 -> 1 % RMS noise on k)
+    sigma_DA : float  detector + amplifier noise std per attempted electron
+                      (0 -> noiseless QMQ); adds sigma_DA / sqrt(n) RMS noise on k
     sigma_CH : float  charge-fluctuator noise std (0 -> no charge noise)
     n        : int    number of QMQ steps / attempted QPC electrons
     seed     : int    seed of the charge-noise realisation xi
@@ -191,7 +200,9 @@ def ChargeQubitProbaDens(t=0.0, eps=10, sigma_DA=0.0, sigma_CH=0.0, n=1000, seed
 
             # 1 <= Nt <= i-1
             for j in range(1, i):
-                rho_Qn[j] = M1 @ rho_Q[j - 1] @ M1.conj().T + M0 @ rho_Q[j] @ M0.conj().T
+                rho_Qn[j] = (
+                    M1 @ rho_Q[j - 1] @ M1.conj().T + M0 @ rho_Q[j] @ M0.conj().T
+                )
 
             # Nt = i
             rho_Qn[i] = M1 @ rho_Q[i - 1] @ M1.conj().T
@@ -209,7 +220,11 @@ def ChargeQubitProbaDens(t=0.0, eps=10, sigma_DA=0.0, sigma_CH=0.0, n=1000, seed
         #   sigma = sqrt(N) * sigma_DA
         if sigma_DA > 0.0:
             pmf_DA = gaussian_filter1d(
-                pmf, sigma=sigma_DA * np.sqrt(n), mode="constant", cval=0.0, truncate=5.0
+                pmf,
+                sigma=sigma_DA * np.sqrt(n),
+                mode="constant",
+                cval=0.0,
+                truncate=5.0,
             )
             pmf_DA /= np.sum(pmf_DA)  # renormalise on finite interval 0 <= k <= 1
         else:
@@ -231,7 +246,9 @@ def ChargeQubitProbaDens(t=0.0, eps=10, sigma_DA=0.0, sigma_CH=0.0, n=1000, seed
 # ============================================================
 # Infidelity
 # ============================================================
-def ChargeQubitInfidelity(t=0.0, eps=10, sigma_DA=0.0, sigma_CH=0.0, n=100, seed=0, n_cores=6):
+def ChargeQubitInfidelity(
+    t=0.0, eps=10, sigma_DA=0.0, sigma_CH=0.0, n=100, seed=0, n_cores=6
+):
     """
     Readout infidelity 1 - F as a function of integration time.
 
@@ -402,7 +419,10 @@ def ChargeQubitInfidelity(t=0.0, eps=10, sigma_DA=0.0, sigma_CH=0.0, n=100, seed
 
     # Infidelity: 1 - F,  F = (F_state0 + F_state1) / 2
     infidelity = np.array(
-        [[tau_seq[tt], 1 - 0.5 * (rho_trace_L[tt] + rho_trace_R[tt])] for tt in range(out_len)]
+        [
+            [tau_seq[tt], 1 - 0.5 * (rho_trace_L[tt] + rho_trace_R[tt])]
+            for tt in range(out_len)
+        ]
     )
 
     save_name = _out_name("Infidelity", t, eps, sigma_DA, sigma_CH, n, seed)
