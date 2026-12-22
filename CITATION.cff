@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+title: Semiconductor Qubit Readout
+type: software
+version: 1.0.0
+license: MIT
+repository-code: https://github.com/spd-red/Qubit_Readout
+authors:
+  - family-names: Das
+    given-names: Sudipto
+    affiliation: Budapest University of Technology and Economics
